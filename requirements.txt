@@ -3,6 +3,8 @@ numpy
 matplotlib
 seaborn
 jupyter
+joblib
+streamlit
 scikit-learn
 xgboost
 geopandas<1.0
