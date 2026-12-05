@@ -1,89 +1,54 @@
-# California Home Price Analysis
+# California Home Price Prediction
 
-This project explores CRMLS home sales and prepares for a model that predicts the final sale price of a California single-family home.
+This project estimates the closing price of single-family homes using historical California Regional Multiple Listing Service (CRMLS) sales. It includes modeling notebooks, a held-out evaluation, and a four-input Streamlit demo.
 
-## Start here
+## Data and preprocessing
 
-Open and run [`notebooks/01_exploration.ipynb`](notebooks/01_exploration.ipynb).
+Place the 15 authorized monthly `CRMLSSold*.csv` exports (February 2025 through April 2026) in `data/raw/California/`. See the [data dictionary](docs/data_dictionary.pdf) for field definitions. Raw exports and the credential-bearing task brief stay local.
 
-The notebook contains the full Week 0–2 work:
+The final pipeline keeps residential single-family homes, deduplicates listings, and screens implausible closing prices. List price is used only for that quality check. Numeric fields use training medians and missingness indicators. Categorical fields use an Unknown label and one-hot encoding with rare categories grouped. Linear Regression uses numeric scaling. Tree models use unscaled inputs.
 
-- project goal and scope
-- key column definitions
-- data-file validation
-- required property filters
-- missing-value and summary tables
-- price and feature distributions
-- correlations and scatter plots
-- monthly sales and price patterns
-- conclusions and next steps
+The final training window is April 2025–March 2026 (129,619 sales). For tuning, March 2026 is held out from the development window. April 2026 is reserved for final evaluation (12,024 sales).
 
-All explanations are written in simple English, and the saved notebook already contains the executed results.
+## Models and results
 
-## Simple project structure
+The notebooks cover Linear Regression, Decision Tree, Random Forest, and XGBoost. The feature-engineering experiment tested property age, bedrooms per bathroom, and school districts. The final Random Forest kept the base property and location features after the added features showed mixed validation results.
 
-```text
-.
-├── README.md
-├── requirements.txt
-├── notebooks/
-│   └── 01_exploration.ipynb
-├── data/
-│   ├── README.md
-│   └── raw/California/
-├── docs/
-│   └── data_dictionary.pdf
-└── archive/
-```
+| Model | April 2026 R² | MAE | RMSE | MAPE | MdAPE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full Random Forest | 0.767 | $204,350 | $762,596 | 13.0% | 8.1% |
+| XGBoost | 0.745 | $237,426 | $796,469 | 17.0% | 11.6% |
+| Four-input demo Random Forest | 0.448 | $537,564 | $1,173,120 | 47.2% | 31.2% |
 
-`archive/` is kept only for traceability. It is not used by the notebook.
+The full Random Forest performed best. Its lowest median absolute percentage error was 5.9% for homes from $500k to under $750k. For homes at $2M and above, MdAPE rose to 13.1% and the median signed percentage error was −7.6%. See [metrics_summary.csv](metrics_summary.csv) for the Week 8 model and price-band results.
 
-The original task brief stays local because it contains source-system credentials.
+## Reproduce the analysis
 
-## Data scope
-
-- Period: February 2025 through April 2026
-- Required segment: `Residential` and `SingleFamilyResidence`
-- Expected monthly files: 15
-- Valid monthly files: 15
-- July 2025 was restored from a complete verified copy: 23,646 rows and 78 columns
-- Raw rows loaded: 321,972
-- Filtered rows with a positive price: 161,313
-
-## Run
-
-From the project folder:
+From the repository root, install the dependencies and open Jupyter:
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m jupyter notebook notebooks/01_exploration.ipynb
+python -m jupyter notebook
 ```
 
-To execute and save every cell from the command line:
+- [Exploration](notebooks/01_exploration.ipynb) and [preprocessing](notebooks/02_preprocessing.ipynb)
+- [Linear baseline](notebooks/03_baseline_model.ipynb) and [tree model comparison](notebooks/04_model_comparison.ipynb)
+- [Feature engineering](notebooks/05_feature_engineering.ipynb) and [XGBoost](notebooks/05_advanced_models.ipynb)
+- [Final evaluation](notebooks/06_evaluation.ipynb)
+
+For the school-district experiment, save the [California School District Areas 2024–25 GeoJSON](https://data.ca.gov/dataset/california-school-district-areas-2024-25) as `data/external/school_district_areas_2024_25.geojson`. To rerun Week 8 and refresh the saved metrics:
 
 ```powershell
-python -m jupyter nbconvert --to notebook --execute notebooks/01_exploration.ipynb --inplace --ExecutePreprocessor.timeout=600
+python -m jupyter nbconvert --to notebook --execute notebooks/06_evaluation.ipynb --inplace --ExecutePreprocessor.timeout=1800
 ```
 
-## Main findings
-
-- Median close price: **$890,000**
-- Living area has the strongest simple relationship with price: **Spearman 0.52**
-- Lot size has the most missing values: **1.74%**
-- The price distribution is strongly right-skewed and contains extreme values
-- Week 3 should handle duplicates, missing values, and unusual values before a time-based train/test split
-
-## Week 3 deliverables
-
-- `notebooks/02_preprocessing.ipynb` — fully executed preprocessing notebook
-- `data/processed/california_sfr_cleaned_week3.csv` — cleaned train/test data
-- `data/processed/week3_manifest.json` — reproducibility metadata
-- `docs/week3_report.md` — English written report
-- `docs/week3_presentation_script.md` — word-for-word presentation script and Q&A
-- `docs/week3_team_update.md` — concise team update and Week 4 plan
-
-Week 3 uses April 2025 through March 2026 as the provisional 12-month training window (129,716 rows) and holds out April 2026 for testing (12,031 rows). Run the new notebook with:
+## Run the Streamlit demo
 
 ```powershell
-python -m jupyter nbconvert --to notebook --execute notebooks/02_preprocessing.ipynb --inplace --ExecutePreprocessor.timeout=600
+python train_app_model.py
+python -m streamlit run app.py
 ```
+
+The training script creates the local `models/week9_price_model.joblib` file. The app loads that pipeline and estimates closing price from living area, bedrooms, bathrooms, and lot size. The four-input model has no location features and is intended for demonstration.
+
+Example input: 2,000 sq ft of living area, 3 bedrooms, 2.5 bathrooms, and a 7,000 sq ft lot. The tested estimate was approximately $1.22 million.
